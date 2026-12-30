@@ -92,7 +92,7 @@ extension UpdatesSuite {
 
         @Test func theLatestStableReleaseKeepsItsPublishedMetadata() throws {
             let expected = try #require(AppVersion("0.3.0"))
-            let release = try #require(ReleaseFeed.newest(from: channelFeed, channel: .stable))
+            let release = try #require(ReleaseFeed.newest(from: channelFeed, channel: .stable, architecture: .appleSilicon))
             #expect(release.version == expected)
             #expect(release.tag == "v0.3.0")
             #expect(release.assetSize == 1024)
@@ -102,18 +102,18 @@ extension UpdatesSuite {
 
         @Test func betaTakesTheNewestPrerelease() throws {
             let expected = try #require(AppVersion("0.4.0-beta.2"))
-            let release = try #require(ReleaseFeed.newest(from: channelFeed, channel: .beta))
+            let release = try #require(ReleaseFeed.newest(from: channelFeed, channel: .beta, architecture: .appleSilicon))
             #expect(release.version == expected)
             #expect(release.assetURL.lastPathComponent == "Tinycast-0.4.0-beta.2.zip")
         }
 
         @Test func developmentNeverGetsAnOfferEvenWhenTheFeedHasReleases() throws {
-            #expect(try ReleaseFeed.newest(from: channelFeed, channel: .development) == nil)
+            #expect(try ReleaseFeed.newest(from: channelFeed, channel: .development, architecture: .appleSilicon) == nil)
         }
 
         @Test(arguments: [Data(), Data("not json".utf8), Data("[]".utf8)])
         func invalidOrEmptyReleaseFeedsHaveNoOffer(_ body: Data) {
-            #expect(ReleaseFeed.newest(from: body, channel: .stable) == nil)
+            #expect(ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon) == nil)
         }
 
         @Test(arguments: [
@@ -125,13 +125,13 @@ extension UpdatesSuite {
         ])
         private func theFeedSkipsUninstallableReleases(_ release: Release) throws {
             let body = try JSONEncoder().encode([release])
-            #expect(ReleaseFeed.newest(from: body, channel: .stable) == nil)
+            #expect(ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon) == nil)
         }
 
         @Test func aBadEntryDoesNotHideAnInstallableRelease() throws {
             let body = try JSONEncoder().encode([Release(tag: "v0.3.0"), Release(tag: "junk")])
             let expected = try #require(AppVersion("0.3.0"))
-            let release = try #require(ReleaseFeed.newest(from: body, channel: .stable))
+            let release = try #require(ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon))
             #expect(release.version == expected)
         }
 
@@ -164,15 +164,31 @@ extension UpdatesSuite {
                 "Tinycast-Universal-1.0.0.zip", "Tinycast-Universal-1.0.0.zip.sig",
                 "Tinycast-1.0.0.dmg", "Tinycast-1.0.0.zip", "Tinycast-1.0.0.zip.sig"
             ])
-            let release = try #require(ReleaseFeed.newest(from: body, channel: .stable))
+            let release = try #require(ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon))
             #expect(release.assetURL.lastPathComponent == "Tinycast-1.0.0.zip")
             #expect(release.signatureURL?.lastPathComponent == "Tinycast-1.0.0.zip.sig")
         }
 
         @Test func anUnsignedZipCanStillBeOfferedForIdentityVerification() throws {
             let body = try feedWithAssets(["Tinycast-1.0.0.zip", "Tinycast-Universal-1.0.0.zip.sig"])
-            let release = try #require(ReleaseFeed.newest(from: body, channel: .stable))
+            let release = try #require(ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon))
             #expect(release.signatureURL == nil)
+        }
+
+        @Test func intelIsNeverOfferedAnArmOnlyRelease() throws {
+            let body = try feedWithAssets(["Tinycast-1.0.0.zip", "Tinycast-1.0.0.zip.sig"])
+            #expect(ReleaseFeed.newest(from: body, channel: .stable, architecture: .intel) == nil)
+        }
+
+        @Test func intelTakesTheUniversalZipAndItsOwnSignature() throws {
+            let body = try feedWithAssets([
+                "Tinycast-1.0.0.zip", "Tinycast-1.0.0.zip.sig",
+                "Tinycast-Universal-1.0.0.zip", "Tinycast-Universal-1.0.0.zip.sig"
+            ])
+            let release = try #require(
+                ReleaseFeed.newest(from: body, channel: .stable, architecture: .intel))
+            #expect(release.assetURL.lastPathComponent == "Tinycast-Universal-1.0.0.zip")
+            #expect(release.signatureURL?.lastPathComponent == "Tinycast-Universal-1.0.0.zip.sig")
         }
 
         @Test func theDeveloperIDRequirementCompiles() {

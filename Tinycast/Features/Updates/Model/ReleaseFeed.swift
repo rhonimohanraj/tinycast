@@ -14,11 +14,13 @@ enum ReleaseFeed {
     static let repository = "abue-ammar/tinycast"
 
     /// The newest release this channel accepts, ignoring drafts and anything without a usable zip.
-    static func newest(from data: Data, channel: ReleaseChannel) -> AvailableRelease? {
+    static func newest(
+        from data: Data, channel: ReleaseChannel, architecture: ReleaseArchitecture = .current
+    ) -> AvailableRelease? {
         guard let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return nil }
         return
             entries
-            .compactMap { release(from: $0, channel: channel) }
+            .compactMap { release(from: $0, channel: channel, architecture: architecture) }
             .max { $0.version < $1.version }
     }
 
@@ -28,13 +30,20 @@ enum ReleaseFeed {
         return release
     }
 
-    private static func release(from entry: Entry, channel: ReleaseChannel) -> AvailableRelease? {
+    private static func release(
+        from entry: Entry, channel: ReleaseChannel, architecture: ReleaseArchitecture
+    ) -> AvailableRelease? {
         guard !entry.draft, channel.accepts(prerelease: entry.prerelease),
             let version = AppVersion(entry.tagName),
             // A tag disagreeing with the prerelease flag is a mis-published release, not an update.
             version.isPrerelease == entry.prerelease
         else { return nil }
-        let archive = "Tinycast-\(version).zip"
+        // Intel takes only a universal zip: the plain one is arm64 and would not launch.
+        let archive =
+            switch architecture {
+            case .appleSilicon: "Tinycast-\(version).zip"
+            case .intel: "Tinycast-Universal-\(version).zip"
+            }
         guard let asset = entry.assets.first(where: { $0.name == archive }) else { return nil }
         return AvailableRelease(
             version: version,

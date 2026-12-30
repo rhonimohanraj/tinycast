@@ -17,7 +17,7 @@ extension DictationSuite {
         enum Scores: Sendable, CustomTestStringConvertible {
             case falling, leadingTie, rising, single, tiedPeaks, vocabularyWide
 
-            var values: [Float16] {
+            var values: [Float] {
                 switch self {
                 case .falling: [-5, -1, -1, -3]
                 case .leadingTie: [4, 4, -2]
@@ -30,11 +30,19 @@ extension DictationSuite {
 
             var testDescription: String { "\(self) (\(values.count) scores)" }
 
-            private static func peaks(count: Int, at indices: [Int]) -> [Float16] {
-                var values = [Float16](repeating: -1, count: count)
+            private static func peaks(count: Int, at indices: [Int]) -> [Float] {
+                var values = [Float](repeating: -1, count: count)
                 for index in indices { values[index] = 4 }
                 return values
             }
+        }
+
+        /// IEEE half bits of a small whole number: Swift has no `Float16` on Intel, though Core ML does.
+        private static func halfBits(_ value: Float) -> UInt16 {
+            guard value != 0 else { return 0 }
+            let bits = value.bitPattern
+            let exponent = (bits >> 23 & 0xff) - 127 + 15
+            return UInt16(bits >> 16 & 0x8000 | exponent << 10 | bits >> 13 & 0x3ff)
         }
 
         @Test(arguments: [
@@ -44,8 +52,8 @@ extension DictationSuite {
         func scoreSelectionPicksTheFirstMaximum(_ scores: Scores, _ index: Int) throws {
             let values = scores.values
             let tensor = try DictationTensor.zeros([1, 1, values.count], type: .float16)
-            tensor.withUnsafeMutableBufferPointer(ofType: Float16.self) { buffer, _ in
-                _ = buffer.update(from: values)
+            tensor.withUnsafeMutableBytes { bytes, _ in
+                bytes.copyBytes(from: values.map(Self.halfBits).withUnsafeBytes { Array($0) })
             }
             #expect(try DictationTensor.indexOfMaximum(in: tensor) == index)
         }
